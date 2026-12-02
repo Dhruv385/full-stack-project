@@ -3,9 +3,11 @@ import type { FormEvent } from 'react';
 import {
   assignUserPermissionRole,
   createRole,
+  deleteRole,
   fetchRoles,
   fetchUsers,
   getErrorMessage,
+  renameRole,
   type AdminUser,
   type PermissionRole,
 } from '../api/auth';
@@ -17,12 +19,15 @@ export default function Roles() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [selectedRoleIds, setSelectedRoleIds] = useState<Record<string, string>>({});
   const [roleName, setRoleName] = useState('');
+  const [roleNameDrafts, setRoleNameDrafts] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [savingRoleId, setSavingRoleId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [savingRoleName, setSavingRoleName] = useState<string | null>(null);
+  const [deletingRoleId, setDeletingRoleId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -39,6 +44,7 @@ export default function Roles() {
         ]);
         if (!active) return;
         setRoles(roleResult);
+        setRoleNameDrafts(Object.fromEntries(roleResult.map((role) => [role.id, role.name])));
         setUsers(userResult.users.filter((user) => user.role !== 'admin'));
         setTotal(userResult.total);
         setSelectedRoleIds(Object.fromEntries(
@@ -69,6 +75,7 @@ export default function Roles() {
     try {
       const role = await createRole(name);
       setRoles((current) => [...current, role].sort((a, b) => a.name.localeCompare(b.name)));
+      setRoleNameDrafts((current) => ({ ...current, [role.id]: role.name }));
       setRoleName('');
       setSuccess(`Role "${role.name}" created. Configure its permissions on the Permissions page.`);
     } catch (requestError) {
@@ -92,6 +99,47 @@ export default function Roles() {
       setError(getErrorMessage(requestError));
     } finally {
       setSavingRoleId(null);
+    }
+  }
+
+  async function handleRenameRole(role: PermissionRole) {
+    const name = roleNameDrafts[role.id]?.trim();
+    if (!name || name === role.name) return;
+    setSavingRoleName(role.id);
+    setError('');
+    setSuccess('');
+    try {
+      const updated = await renameRole(role.id, name);
+      setRoles((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setRoleNameDrafts((current) => ({ ...current, [updated.id]: updated.name }));
+      setSuccess(`Role renamed to "${updated.name}".`);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setSavingRoleName(null);
+    }
+  }
+
+  async function handleDeleteRole(role: PermissionRole) {
+    if (role.isDefault || !window.confirm(`Delete the "${role.name}" role? This cannot be undone.`)) {
+      return;
+    }
+    setDeletingRoleId(role.id);
+    setError('');
+    setSuccess('');
+    try {
+      await deleteRole(role.id);
+      setRoles((current) => current.filter((item) => item.id !== role.id));
+      setRoleNameDrafts((current) => {
+        const next = { ...current };
+        delete next[role.id];
+        return next;
+      });
+      setSuccess(`Role "${role.name}" deleted.`);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setDeletingRoleId(null);
     }
   }
 
@@ -123,6 +171,74 @@ export default function Roles() {
             {creating ? 'Creating…' : 'Create role'}
           </button>
         </form>
+      </section>
+
+      <section className="users-panel role-assignment-panel">
+        <div className="role-section-heading">
+          <div>
+            <h2>Manage roles</h2>
+            <p className="subtle">Rename custom roles or delete roles that are not assigned to users.</p>
+          </div>
+        </div>
+        {error && <p role="alert" className="error">{error}</p>}
+        {success && <p role="status" className="success-message">{success}</p>}
+        {roles.length === 0 ? (
+          <p>No roles found.</p>
+        ) : (
+          <div className="table-wrapper">
+            <table>
+              <thead>
+                <tr><th>Role</th><th>Type</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                {roles.map((role) => (
+                  <tr key={role.id}>
+                    <td>
+                      <input
+                        aria-label={`Name for ${role.name}`}
+                        value={roleNameDrafts[role.id] ?? role.name}
+                        maxLength={40}
+                        minLength={2}
+                        disabled={role.isDefault || savingRoleName === role.id}
+                        onChange={(event) => setRoleNameDrafts((current) => ({
+                          ...current,
+                          [role.id]: event.target.value,
+                        }))}
+                      />
+                    </td>
+                    <td>{role.isDefault ? 'Default' : 'Custom'}</td>
+                    <td>
+                      <div className="role-row-actions">
+                        <button
+                          type="button"
+                          className="save-permission-button"
+                          disabled={
+                            role.isDefault ||
+                            savingRoleName === role.id ||
+                            deletingRoleId === role.id ||
+                            !roleNameDrafts[role.id]?.trim() ||
+                            roleNameDrafts[role.id]?.trim() === role.name
+                          }
+                          onClick={() => void handleRenameRole(role)}
+                        >
+                          {savingRoleName === role.id ? 'Saving…' : 'Rename'}
+                        </button>
+                        <button
+                          type="button"
+                          className="save-permission-button danger-button"
+                          disabled={role.isDefault || deletingRoleId === role.id || savingRoleName === role.id}
+                          onClick={() => void handleDeleteRole(role)}
+                        >
+                          {deletingRoleId === role.id ? 'Deleting…' : 'Delete'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="users-panel role-assignment-panel">

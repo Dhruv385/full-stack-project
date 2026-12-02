@@ -98,11 +98,13 @@ The admin module protects these endpoints with both the access-token cookie and 
 - `DELETE /admin/users/:id` — delete a user
 - `GET /admin/roles` — list permission roles
 - `POST /admin/roles` — create a read-only role using `{ "name": "Note Reviewer" }`
+- `PATCH /admin/roles/:id` — rename a custom role using `{ "name": "Note Reviewer" }`; default roles cannot be renamed
 - `PATCH /admin/roles/:id/permissions` — set `readNotes`, `createNotes`, `updateNotes`, and `deleteNotes` booleans
+- `DELETE /admin/roles/:id` — delete an unassigned custom role; default roles cannot be deleted and roles assigned to users must be reassigned first
 
 Sign in through the normal `/auth/login` endpoint as the configured administrator; the browser sends its httpOnly access cookie automatically. Admin responses never include password hashes or token hashes. An admin cannot delete or demote their own account, and the last administrator cannot be demoted or deleted.
 
-New accounts receive the default **Viewer** role. The backend creates default Viewer, Note Writer, Note Editor, and Note Manager roles at startup. Existing users' note permissions are migrated into matching roles so their current access is preserved. Permission checks run on the backend, including note reads; changes to a role apply to all users assigned to it.
+New accounts receive the default **Viewer** role. The backend creates default Viewer, Note Writer, Note Editor, and Note Manager roles at startup. Existing users' note permissions are migrated into matching roles so their current access is preserved. The role's permissions are authoritative for authorization, and the user's `notePermissions` field is kept synchronized as a database snapshot when roles change or are assigned; startup also synchronizes existing users. Permission checks run on the backend, including note reads; changes to a role apply to all users assigned to it.
 
 Users can upload or delete a PNG, JPEG, GIF, or WebP profile image up to 5 MB from the user portal's Profile section. Uploads use three steps: authenticated `POST /profile/image/upload-url` returns a five-minute presigned S3 PUT URL and an object key; the browser uploads the image directly to S3; then authenticated `POST /profile/image/complete` validates the uploaded object's size and image signature before saving its key to MongoDB. Authenticated `DELETE /profile/image` removes the current image from S3 and clears the user's image key. Images are stored under `profile-images/<user-id>/`; uploading a replacement removes the previous object.
 

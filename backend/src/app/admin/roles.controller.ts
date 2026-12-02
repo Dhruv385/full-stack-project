@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -28,6 +30,14 @@ export class RolesController {
     return { role: await this.roles.create(dto.name) };
   }
 
+  @Patch(':id')
+  async updateName(
+    @Param('id') id: string,
+    @Body() dto: CreateRoleDto,
+  ) {
+    return { role: await this.roles.updateName(id, dto.name) };
+  }
+
   @Patch(':id/permissions')
   async updatePermissions(
     @Param('id') id: string,
@@ -36,4 +46,10 @@ export class RolesController {
     return { role: await this.roles.updatePermissions(id, dto) };
   }
 
+  @Delete(':id')
+  @HttpCode(200)
+  async delete(@Param('id') id: string) {
+    await this.roles.delete(id);
+    return { message: 'Role deleted' };
+  }
 }

@@ -63,6 +63,7 @@ export class RolesService implements OnModuleInit {
     }
 
     await this.migrateLegacyPermissions();
+    await this.syncAssignedRolePermissions();
   }
 
   async list(): Promise<Role[]> {
@@ -77,9 +78,13 @@ export class RolesService implements OnModuleInit {
   }
 
   async create(name: string): Promise<Role> {
+    const trimmedName = name.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 40) {
+      throw new BadRequestException('Role name must be between 2 and 40 characters');
+    }
     try {
       const role = await this.roleModel.create({
-        name: name.trim(),
+        name: trimmedName,
         permissions: READ_ONLY,
         isDefault: false,
       });
@@ -96,7 +101,50 @@ export class RolesService implements OnModuleInit {
     const role = await this.findRequiredDocument(id);
     role.permissions = permissions;
     await role.save();
+    await this.userModel.updateMany(
+      { permissionRoleId: role._id },
+      { $set: { notePermissions: permissions } },
+    ).exec();
     return this.toRole(role);
+  }
+
+  async updateName(id: string, name: string): Promise<Role> {
+    const role = await this.findRequiredDocument(id);
+    if (role.isDefault) {
+      throw new BadRequestException('Default roles cannot be renamed');
+    }
+    const trimmedName = name.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 40) {
+      throw new BadRequestException('Role name must be between 2 and 40 characters');
+    }
+    role.name = trimmedName;
+    try {
+      await role.save();
+    } catch (error) {
+      if (this.isDuplicateKeyError(error)) {
+        throw new ConflictException('A role with this name already exists');
+      }
+      throw error;
+    }
+    return this.toRole(role);
+  }
+
+  async delete(id: string): Promise<void> {
+    const role = await this.findRequiredDocument(id);
+    if (role.isDefault) {
+      throw new BadRequestException('Default roles cannot be deleted');
+    }
+
+    const assignedUsers = await this.userModel.countDocuments({
+      permissionRoleId: role._id,
+    }).exec();
+    if (assignedUsers > 0) {
+      throw new BadRequestException(
+        `Cannot delete this role while ${assignedUsers} user${assignedUsers === 1 ? ' is' : 's are'} assigned. Reassign them first.`,
+      );
+    }
+
+    await this.roleModel.deleteOne({ _id: role._id }).exec();
   }
 
   async hasPermission(roleId: string | null, permission: keyof NotePermissions): Promise<boolean> {
@@ -148,6 +196,25 @@ export class RolesService implements OnModuleInit {
 
       user.permissionRoleId = role._id;
       await user.save();
+    }
+  }
+
+  private async syncAssignedRolePermissions(): Promise<void> {
+    const roles = await this.roleModel.find().exec();
+    for (const role of roles) {
+      await this.userModel.updateMany(
+        { permissionRoleId: role._id },
+        {
+          $set: {
+            notePermissions: {
+              readNotes: role.permissions?.readNotes ?? true,
+              createNotes: role.permissions?.createNotes ?? false,
+              updateNotes: role.permissions?.updateNotes ?? false,
+              deleteNotes: role.permissions?.deleteNotes ?? false,
+            },
+          },
+        },
+      ).exec();
     }
   }
 

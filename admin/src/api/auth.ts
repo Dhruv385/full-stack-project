@@ -88,6 +88,18 @@ export async function createRole(name: string): Promise<PermissionRole> {
   return data.role;
 }
 
+export async function renameRole(id: string, name: string): Promise<PermissionRole> {
+  const { data } = await api.patch<{ role: PermissionRole }>(
+    `/admin/roles/${encodeURIComponent(id)}`,
+    { name },
+  );
+  return data.role;
+}
+
+export async function deleteRole(id: string): Promise<void> {
+  await api.delete(`/admin/roles/${encodeURIComponent(id)}`);
+}
+
 export async function updateRolePermissions(
   id: string,
   permissions: NotePermissions,
