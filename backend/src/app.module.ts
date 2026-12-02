@@ -26,9 +26,21 @@ import { RolesModule } from './app/roles/roles.module';
         }
 
         const uri = mongoUri || 'mongodb://127.0.0.1:27017/auth_demo';
-        if (!uri.startsWith('mongodb://') && !uri.startsWith('mongodb+srv://')) {
+        const protocolEnd = uri.indexOf('://');
+        const protocol = protocolEnd === -1 ? '' : uri.slice(0, protocolEnd);
+        const authority = protocolEnd === -1
+          ? ''
+          : uri.slice(protocolEnd + 3).split(/[/?#]/, 1)[0];
+        const hostList = authority.slice(authority.lastIndexOf('@') + 1);
+        const hasValidProtocol = protocol === 'mongodb' || protocol === 'mongodb+srv';
+        const hasValidHosts =
+          hostList.length > 0 &&
+          !/[<>\s]/.test(hostList) &&
+          hostList.split(',').every((host) => host.length > 0);
+
+        if (!hasValidProtocol || !hasValidHosts) {
           throw new Error(
-            'MONGODB_URI must start with mongodb:// or mongodb+srv://. Check the connection string in your hosting provider environment settings.',
+            'MONGODB_URI is malformed. Use the complete MongoDB Atlas connection string from Atlas → Database → Connect → Drivers (including the cluster hostname); do not include angle-bracket placeholders.',
           );
         }
 
