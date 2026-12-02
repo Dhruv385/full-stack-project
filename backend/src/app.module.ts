@@ -31,16 +31,23 @@ import { RolesModule } from './app/roles/roles.module';
         const authority = protocolEnd === -1
           ? ''
           : uri.slice(protocolEnd + 3).split(/[/?#]/, 1)[0];
+        const atSeparators = authority.match(/@/g)?.length ?? 0;
+        if (atSeparators > 1) {
+          throw new Error(
+            'MONGODB_URI credentials contain unescaped @ characters. URL-encode special characters in the database password (for example, replace @ with %40).',
+          );
+        }
         const hostList = authority.slice(authority.lastIndexOf('@') + 1);
         const hasValidProtocol = protocol === 'mongodb' || protocol === 'mongodb+srv';
         const hasValidHosts =
           hostList.length > 0 &&
           !/[<>\s]/.test(hostList) &&
+          !/(xxxxx|your[-_]?cluster|placeholder)/i.test(hostList) &&
           hostList.split(',').every((host) => host.length > 0);
 
         if (!hasValidProtocol || !hasValidHosts) {
           throw new Error(
-            'MONGODB_URI is malformed. Use the complete MongoDB Atlas connection string from Atlas → Database → Connect → Drivers (including the cluster hostname); do not include angle-bracket placeholders.',
+            'MONGODB_URI is malformed or still contains a placeholder hostname. Copy the complete connection string from MongoDB Atlas → Database → Connect → Drivers.',
           );
         }
 
