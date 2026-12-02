@@ -245,6 +245,7 @@ export class UsersService implements OnModuleInit {
   async update(id: string, data: UpdateUserData): Promise<User> {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid user id');
     const updates: UpdateUserData = {};
+    let assignedPermissions: NotePermissions | undefined;
     if (data.email !== undefined) updates.email = data.email.trim().toLowerCase();
     if (data.name !== undefined) updates.name = data.name;
     if (data.role !== undefined) updates.role = data.role;
@@ -253,17 +254,25 @@ export class UsersService implements OnModuleInit {
       if (!Types.ObjectId.isValid(data.permissionRoleId)) {
         throw new BadRequestException('Invalid permission role id');
       }
-      const roleExists = await this.roleModel.exists({ _id: data.permissionRoleId });
-      if (!roleExists) throw new NotFoundException('Permission role not found');
+      const assignedRole = await this.roleModel.findById(data.permissionRoleId).exec();
+      if (!assignedRole) throw new NotFoundException('Permission role not found');
       updates.permissionRoleId = data.permissionRoleId;
+      assignedPermissions = {
+        readNotes: assignedRole.permissions?.readNotes ?? true,
+        createNotes: assignedRole.permissions?.createNotes ?? false,
+        updateNotes: assignedRole.permissions?.updateNotes ?? false,
+        deleteNotes: assignedRole.permissions?.deleteNotes ?? false,
+      };
     }
+    const setUpdates: Record<string, unknown> = { ...updates };
+    if (assignedPermissions) setUpdates.notePermissions = assignedPermissions;
 
     try {
       const document = await this.userModel.findByIdAndUpdate(
         id,
         {
           $set: {
-            ...updates,
+            ...setUpdates,
             ...(data.isActive === false
               ? { refreshTokenHash: null, adminRefreshTokenHash: null }
               : {}),
