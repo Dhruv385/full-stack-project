@@ -17,6 +17,6 @@ async function bootstrap() {
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
 
-  await app.listen(env.getNumber('PORT', 3001), '127.0.0.1');
+  await app.listen(env.getNumber('PORT', 3001), '0.0.0.0');
 }
 bootstrap();
