@@ -15,9 +15,25 @@ import { RolesModule } from './app/roles/roles.module';
     MongooseModule.forRootAsync({
       imports: [EnvModule],
       inject: [EnvService],
-      useFactory: (env: EnvService) => ({
-        uri: env.get('MONGODB_URI') ?? 'mongodb://127.0.0.1:27017/auth_demo',
-      }),
+      useFactory: (env: EnvService) => {
+        const mongoUri = env.get('MONGODB_URI')?.trim();
+        const isProduction = env.get('NODE_ENV') === 'production';
+
+        if (!mongoUri && isProduction) {
+          throw new Error(
+            'MONGODB_URI is required in production. Set it to your MongoDB Atlas connection string in the hosting provider environment settings.',
+          );
+        }
+
+        const uri = mongoUri || 'mongodb://127.0.0.1:27017/auth_demo';
+        if (!uri.startsWith('mongodb://') && !uri.startsWith('mongodb+srv://')) {
+          throw new Error(
+            'MONGODB_URI must start with mongodb:// or mongodb+srv://. Check the connection string in your hosting provider environment settings.',
+          );
+        }
+
+        return { uri };
+      },
     }),
     CommonModule,
     AuthModule,
