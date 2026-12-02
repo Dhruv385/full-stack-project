@@ -3,6 +3,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://full-stack-project-t9ic.onrender.com/:path*"
+    },
+    {
+      "source": "/:path*",
+      "destination": "/index.html"
     }
   ]
 }
