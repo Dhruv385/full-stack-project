@@ -13,6 +13,8 @@ const baseOptions = (): CookieOptions => ({
   sameSite: 'lax', // not sent on cross-site POSTs (basic CSRF protection)
 });
 
+const refreshCookiePath = process.env.REFRESH_COOKIE_PATH ?? '/auth';
+
 export function setAuthCookies(
   res: Response,
   tokens: { accessToken: string; refreshToken: string },
@@ -26,7 +28,7 @@ export function setAuthCookies(
 
   res.cookie(getRefreshCookie(client), tokens.refreshToken, {
     ...baseOptions(),
-    path: '/auth', // only sent to /auth/* endpoints, so it travels as little as possible
+    path: refreshCookiePath, // only sent to /auth/* endpoints, so it travels as little as possible
     maxAge: REFRESH_TTL_SECONDS * 1000,
   });
 }
@@ -34,5 +36,5 @@ export function setAuthCookies(
 export function clearAuthCookies(res: Response, client: AuthClient) {
   // The options (especially path) must match the ones used when setting the cookie
   res.clearCookie(getAccessCookie(client), { ...baseOptions(), path: '/' });
-  res.clearCookie(getRefreshCookie(client), { ...baseOptions(), path: '/auth' });
+  res.clearCookie(getRefreshCookie(client), { ...baseOptions(), path: refreshCookiePath });
 }
